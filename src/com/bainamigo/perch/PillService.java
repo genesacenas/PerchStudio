@@ -567,8 +567,14 @@ public class PillService extends Service {
         row.setOutlineProvider(ViewOutlineProvider.BACKGROUND);
         row.setClipToOutline(true);
 
+        // adaptive icon size: full 46dp up to six, then shrink to fit
         int maxW = getResources().getDisplayMetrics().widthPixels - dp(24);
-        int w = Math.min(icons.size() * dp(56) + dp(16), maxW);
+        int cell = Math.min(dp(56), (maxW - dp(16)) / icons.size());
+        int icon = Math.max(dp(30), cell - dp(10));
+        for (ImageView iv : icons) {
+            iv.setLayoutParams(lp(icon, icon, dp(5), 0, dp(5), 0));
+        }
+        int w = Math.min(icons.size() * (icon + dp(10)) + dp(16), maxW);
         final WindowManager.LayoutParams lp = new WindowManager.LayoutParams(
                 w, WindowManager.LayoutParams.WRAP_CONTENT,
                 WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
