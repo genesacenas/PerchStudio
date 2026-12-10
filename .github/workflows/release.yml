@@ -1,0 +1,29 @@
+name: Release
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Build
+        run: |
+          export VERSION_NAME="${GITHUB_REF_NAME#v}"
+          IFS=. read -r A B C <<< "$VERSION_NAME"
+          export VERSION_CODE=$((A*10000 + B*100 + C))
+          bash build.sh
+          cp build/Perch.apk "Perch-${GITHUB_REF_NAME}.apk"
+        env:
+          KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
+          KEYSTORE_PASS: ${{ secrets.KEYSTORE_PASS }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: Perch-${{ github.ref_name }}.apk
