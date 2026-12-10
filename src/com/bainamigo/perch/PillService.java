@@ -127,7 +127,7 @@ public class PillService extends Service {
         String a = i == null ? null : i.getAction();
         if (ACTION_STOP.equals(a)) { stopSelf(); return START_NOT_STICKY; }
         if (ACTION_REFRESH.equals(a) && wm != null) {
-            pillLp.y = dp(sp.getInt("pill_y", 10));
+            pillLp.y = dp(sp.getInt("pill_y", 36));
             try { wm.updateViewLayout(pill, pillLp); } catch (Exception ignored) { }
             rebuildDock();
         }
@@ -275,7 +275,7 @@ public class PillService extends Service {
                 WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
                 PILL_FLAGS, PixelFormat.TRANSLUCENT);
         pillLp.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
-        pillLp.y = dp(sp.getInt("pill_y", 10));
+        pillLp.y = dp(sp.getInt("pill_y", 36));
         if (Build.VERSION.SDK_INT >= 28) {
             pillLp.layoutInDisplayCutoutMode =
                     WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;

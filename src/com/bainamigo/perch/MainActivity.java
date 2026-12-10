@@ -108,7 +108,7 @@ public class MainActivity extends Activity {
         root.addView(h2);
         SeekBar sb = new SeekBar(this);
         sb.setMax(80);
-        sb.setProgress(Prefs.sp(this).getInt("pill_y", 10));
+        sb.setProgress(Prefs.sp(this).getInt("pill_y", 36));
         sb.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             @Override public void onProgressChanged(SeekBar s, int p, boolean user) {
                 if (user) Prefs.sp(MainActivity.this).edit().putInt("pill_y", p).apply();

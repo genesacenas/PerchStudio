@@ -10,6 +10,7 @@ import java.util.List;
 final class Prefs {
     // Default dock entries: the AI apps, if installed.
     static final String[] AI = {
+            "com.facebook.aura",
             "com.openai.chatgpt",
             "com.anthropic.claude",
             "com.google.android.apps.bard"
