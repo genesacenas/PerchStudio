@@ -82,6 +82,7 @@ public class PillService extends Service {
 
     // dock
     private View dockView;
+    private boolean dockVertical = false;
 
     // media
     private MediaSessionManager msm;
@@ -546,8 +547,8 @@ public class PillService extends Service {
         if (!sp.getBoolean("dock_on", true)) return;
 
         PackageManager pm = getPackageManager();
-        LinearLayout row = new LinearLayout(this);
-        row.setGravity(Gravity.CENTER_VERTICAL);
+        final LinearLayout row = new LinearLayout(this);
+        row.setGravity(Gravity.CENTER);
         row.setPadding(dp(8), dp(8), dp(8), dp(8));
         final java.util.List<ImageView> icons = new java.util.ArrayList<>();
         final java.util.List<Intent> launches = new java.util.ArrayList<>();
@@ -558,7 +559,7 @@ public class PillService extends Service {
             try { ic = pm.getApplicationIcon(p); } catch (Exception e) { continue; }
             ImageView iv = new ImageView(this);
             iv.setImageDrawable(ic);
-            row.addView(iv, lp(dp(46), dp(46), dp(5), 0, dp(5), 0));
+            row.addView(iv);
             icons.add(iv);
             launches.add(li);
         }
@@ -567,16 +568,10 @@ public class PillService extends Service {
         row.setOutlineProvider(ViewOutlineProvider.BACKGROUND);
         row.setClipToOutline(true);
 
-        // adaptive icon size: full 46dp up to six, then shrink to fit
-        int maxW = getResources().getDisplayMetrics().widthPixels - dp(24);
-        int cell = Math.min(dp(56), (maxW - dp(16)) / icons.size());
-        int icon = Math.max(dp(30), cell - dp(10));
-        for (ImageView iv : icons) {
-            iv.setLayoutParams(lp(icon, icon, dp(5), 0, dp(5), 0));
-        }
-        int w = Math.min(icons.size() * (icon + dp(10)) + dp(16), maxW);
+        dockVertical = sp.getBoolean("dock_vertical", false);
         final WindowManager.LayoutParams lp = new WindowManager.LayoutParams(
-                w, WindowManager.LayoutParams.WRAP_CONTENT,
+                WindowManager.LayoutParams.WRAP_CONTENT,
+                WindowManager.LayoutParams.WRAP_CONTENT,
                 WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
                         | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
@@ -593,14 +588,19 @@ public class PillService extends Service {
             lp.flags |= WindowManager.LayoutParams.FLAG_BLUR_BEHIND;
             lp.setBlurBehindRadius(dp(24));
         }
+        layoutDock(row, icons, lp);
 
-        // Drag to move (position saved); a still tap launches the icon under it.
+        // Drag to move; near the left/right edge the bar stands vertical,
+        // in the middle it lies horizontal. Position + orientation saved.
+        // A still tap launches the icon under the finger.
         row.setOnTouchListener(new View.OnTouchListener() {
             private float downRawX, downRawY;
             private int startX, startY;
             private boolean dragging;
 
             @Override public boolean onTouch(View v, MotionEvent e) {
+                int sw = getResources().getDisplayMetrics().widthPixels;
+                int sh = getResources().getDisplayMetrics().heightPixels;
                 switch (e.getActionMasked()) {
                     case MotionEvent.ACTION_DOWN: {
                         if (lp.gravity != (Gravity.TOP | Gravity.START)) {
@@ -623,17 +623,34 @@ public class PillService extends Service {
                         float dy = e.getRawY() - downRawY;
                         if (!dragging && Math.hypot(dx, dy) > dp(10)) dragging = true;
                         if (dragging) {
-                            int sw = getResources().getDisplayMetrics().widthPixels;
-                            int sh = getResources().getDisplayMetrics().heightPixels;
                             lp.x = Math.max(0, Math.min(startX + (int) dx, sw - v.getWidth()));
                             lp.y = Math.max(0, Math.min(startY + (int) dy, sh - v.getHeight()));
+                            int centerX = lp.x + v.getWidth() / 2;
+                            boolean wantVertical = centerX < sw * 0.18f
+                                    || centerX > sw * 0.82f;
+                            if (wantVertical != dockVertical) {
+                                dockVertical = wantVertical;
+                                layoutDock(row, icons, lp);
+                                if (dockVertical) {
+                                    lp.x = centerX < sw / 2 ? 0 : sw - lp.width;
+                                } else {
+                                    lp.x = Math.max(0, Math.min(
+                                            centerX - lp.width / 2, sw - lp.width));
+                                }
+                                lp.y = Math.max(0, Math.min(lp.y, sh - dp(80)));
+                                downRawX = e.getRawX();
+                                downRawY = e.getRawY();
+                                startX = lp.x;
+                                startY = lp.y;
+                            }
                             try { wm.updateViewLayout(v, lp); } catch (Exception ignored) { }
                         }
                         return true;
                     }
                     case MotionEvent.ACTION_UP: {
                         if (dragging) {
-                            sp.edit().putInt("dock_x", lp.x).putInt("dock_y", lp.y).apply();
+                            sp.edit().putInt("dock_x", lp.x).putInt("dock_y", lp.y)
+                                    .putBoolean("dock_vertical", dockVertical).apply();
                         } else {
                             for (int i = 0; i < icons.size(); i++) {
                                 int[] loc = new int[2];
@@ -657,5 +674,34 @@ public class PillService extends Service {
 
         wm.addView(row, lp);
         dockView = row;
+    }
+
+    // Size the bar for its orientation: horizontal fits the screen width,
+    // vertical fits the screen height. Icons shrink only when count demands.
+    private void layoutDock(LinearLayout row, java.util.List<ImageView> icons,
+                            WindowManager.LayoutParams wlp) {
+        int sw = getResources().getDisplayMetrics().widthPixels;
+        int sh = getResources().getDisplayMetrics().heightPixels;
+        int cell;
+        if (dockVertical) {
+            row.setOrientation(LinearLayout.VERTICAL);
+            int maxH = sh - dp(160);
+            cell = Math.min(dp(56), (maxH - dp(16)) / icons.size());
+        } else {
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            int maxW = sw - dp(24);
+            cell = Math.min(dp(56), (maxW - dp(16)) / icons.size());
+        }
+        int icon = Math.max(dp(30), cell - dp(10));
+        for (ImageView iv : icons) {
+            iv.setLayoutParams(lp(icon, icon, dp(5), dp(5), dp(5), dp(5)));
+        }
+        if (dockVertical) {
+            wlp.width = icon + dp(26);
+            wlp.height = WindowManager.LayoutParams.WRAP_CONTENT;
+        } else {
+            wlp.width = Math.min(icons.size() * (icon + dp(10)) + dp(16), sw - dp(24));
+            wlp.height = WindowManager.LayoutParams.WRAP_CONTENT;
+        }
     }
 }
