@@ -549,7 +549,8 @@ public class PillService extends Service {
         LinearLayout row = new LinearLayout(this);
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setPadding(dp(8), dp(8), dp(8), dp(8));
-        int count = 0;
+        final java.util.List<ImageView> icons = new java.util.ArrayList<>();
+        final java.util.List<Intent> launches = new java.util.ArrayList<>();
         for (String p : Prefs.dock(this)) {
             final Intent li = pm.getLaunchIntentForPackage(p);
             if (li == null) continue;
@@ -557,37 +558,98 @@ public class PillService extends Service {
             try { ic = pm.getApplicationIcon(p); } catch (Exception e) { continue; }
             ImageView iv = new ImageView(this);
             iv.setImageDrawable(ic);
-            iv.setOnClickListener(v -> {
-                li.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                try { startActivity(li); } catch (Exception ignored) { }
-            });
             row.addView(iv, lp(dp(46), dp(46), dp(5), 0, dp(5), 0));
-            count++;
+            icons.add(iv);
+            launches.add(li);
         }
-        if (count == 0) return;
-
-        HorizontalScrollView hs = new HorizontalScrollView(this);
-        hs.setHorizontalScrollBarEnabled(false);
-        hs.addView(row);
-        hs.setBackground(shape(0x40FFFFFF, dp(28), 0x66FFFFFF));
-        hs.setOutlineProvider(ViewOutlineProvider.BACKGROUND);
-        hs.setClipToOutline(true);
+        if (icons.isEmpty()) return;
+        row.setBackground(shape(0x40FFFFFF, dp(28), 0x66FFFFFF));
+        row.setOutlineProvider(ViewOutlineProvider.BACKGROUND);
+        row.setClipToOutline(true);
 
         int maxW = getResources().getDisplayMetrics().widthPixels - dp(24);
-        int w = Math.min(count * dp(56) + dp(16), maxW);
-        WindowManager.LayoutParams lp = new WindowManager.LayoutParams(
+        int w = Math.min(icons.size() * dp(56) + dp(16), maxW);
+        final WindowManager.LayoutParams lp = new WindowManager.LayoutParams(
                 w, WindowManager.LayoutParams.WRAP_CONTENT,
                 WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
                         | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
                 PixelFormat.TRANSLUCENT);
-        lp.gravity = Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL;
-        lp.y = dp(12);
+        if (sp.contains("dock_x")) {
+            lp.gravity = Gravity.TOP | Gravity.START;
+            lp.x = sp.getInt("dock_x", 0);
+            lp.y = sp.getInt("dock_y", 0);
+        } else {
+            lp.gravity = Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL;
+            lp.y = dp(12);
+        }
         if (Build.VERSION.SDK_INT >= 31) {
             lp.flags |= WindowManager.LayoutParams.FLAG_BLUR_BEHIND;
             lp.setBlurBehindRadius(dp(24));
         }
-        wm.addView(hs, lp);
-        dockView = hs;
+
+        // Drag to move (position saved); a still tap launches the icon under it.
+        row.setOnTouchListener(new View.OnTouchListener() {
+            private float downRawX, downRawY;
+            private int startX, startY;
+            private boolean dragging;
+
+            @Override public boolean onTouch(View v, MotionEvent e) {
+                switch (e.getActionMasked()) {
+                    case MotionEvent.ACTION_DOWN: {
+                        if (lp.gravity != (Gravity.TOP | Gravity.START)) {
+                            int[] loc = new int[2];
+                            v.getLocationOnScreen(loc);
+                            lp.gravity = Gravity.TOP | Gravity.START;
+                            lp.x = loc[0];
+                            lp.y = loc[1];
+                            try { wm.updateViewLayout(v, lp); } catch (Exception ignored) { }
+                        }
+                        downRawX = e.getRawX();
+                        downRawY = e.getRawY();
+                        startX = lp.x;
+                        startY = lp.y;
+                        dragging = false;
+                        return true;
+                    }
+                    case MotionEvent.ACTION_MOVE: {
+                        float dx = e.getRawX() - downRawX;
+                        float dy = e.getRawY() - downRawY;
+                        if (!dragging && Math.hypot(dx, dy) > dp(10)) dragging = true;
+                        if (dragging) {
+                            int sw = getResources().getDisplayMetrics().widthPixels;
+                            int sh = getResources().getDisplayMetrics().heightPixels;
+                            lp.x = Math.max(0, Math.min(startX + (int) dx, sw - v.getWidth()));
+                            lp.y = Math.max(0, Math.min(startY + (int) dy, sh - v.getHeight()));
+                            try { wm.updateViewLayout(v, lp); } catch (Exception ignored) { }
+                        }
+                        return true;
+                    }
+                    case MotionEvent.ACTION_UP: {
+                        if (dragging) {
+                            sp.edit().putInt("dock_x", lp.x).putInt("dock_y", lp.y).apply();
+                        } else {
+                            for (int i = 0; i < icons.size(); i++) {
+                                int[] loc = new int[2];
+                                icons.get(i).getLocationOnScreen(loc);
+                                if (e.getRawX() >= loc[0] && e.getRawX() < loc[0] + icons.get(i).getWidth()
+                                        && e.getRawY() >= loc[1] && e.getRawY() < loc[1] + icons.get(i).getHeight()) {
+                                    Intent li = launches.get(i);
+                                    li.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                                    try { startActivity(li); } catch (Exception ignored) { }
+                                    break;
+                                }
+                            }
+                        }
+                        return true;
+                    }
+                    default:
+                        return true;
+                }
+            }
+        });
+
+        wm.addView(row, lp);
+        dockView = row;
     }
 }
