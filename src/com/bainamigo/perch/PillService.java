@@ -626,13 +626,14 @@ public class PillService extends Service {
                             lp.x = Math.max(0, Math.min(startX + (int) dx, sw - v.getWidth()));
                             lp.y = Math.max(0, Math.min(startY + (int) dy, sh - v.getHeight()));
                             int centerX = lp.x + v.getWidth() / 2;
-                            boolean wantVertical = centerX < sw * 0.18f
-                                    || centerX > sw * 0.82f;
+                            float fingerX = e.getRawX();
+                            boolean wantVertical = fingerX < sw * 0.15f
+                                    || fingerX > sw * 0.85f;
                             if (wantVertical != dockVertical) {
                                 dockVertical = wantVertical;
                                 layoutDock(row, icons, lp);
                                 if (dockVertical) {
-                                    lp.x = centerX < sw / 2 ? 0 : sw - lp.width;
+                                    lp.x = fingerX < sw / 2 ? 0 : sw - lp.width;
                                 } else {
                                     lp.x = Math.max(0, Math.min(
                                             centerX - lp.width / 2, sw - lp.width));
